@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dodget</string>
+    <string name="widget_label_2x2">Dodget · 2×2 Compact</string>
+    <string name="widget_label_2x4">Dodget · 2×4 Tall</string>
+    <string name="widget_label_4x2">Dodget · 4×2 Wide</string>
+    <string name="widget_label_4x4">Dodget · 4×4 Large</string>
+    <string name="widget_label_6x2">Dodget · 6×2 Wide</string>
+    <string name="widget_label_6x4">Dodget · 6×4 XL</string>
+    <string name="widget_label_8x2">Dodget · 8×2 Ultra-Wide</string>
+    <string name="widget_label_8x4">Dodget · 8×4 Wide Board</string>
+    <string name="widget_label_10x2">Dodget · 10×2 Cinema Strip</string>
+    <string name="widget_label_10x4">Dodget · 10×4 Studio Banner</string>
+    <string name="widget_label_10x6">Dodget · 10×6 Full Canvas</string>
+    <string name="widget_label_12x4">Dodget · 12×4 Mega Tablet</string>
+    <string name="widget_desc">Minimalist dot-grid Tasks &amp; Event countdown widgets. Freely resizable for phones and tablets.</string>
+</resources>
