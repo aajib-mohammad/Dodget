@@ -160,9 +160,9 @@ object DotGridRenderer {
                 style = Paint.Style.STROKE
                 strokeWidth = strokeW
                 color = if (photoBitmap != null || isDark) {
-                    Color.argb(46, 255, 255, 255)
+                    Color.argb(62, 255, 255, 255)
                 } else {
-                    Color.argb(32, 17, 20, 28)
+                    Color.argb(26, 16, 20, 28)
                 }
             }
             canvas.drawRoundRect(rect, radius, radius, borderPaint)

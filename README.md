@@ -4,12 +4,14 @@
 
 <h1 align="center">Dodget</h1>
 
+<p align="center"><strong>Visual dot-grid countdowns &amp; event widgets for Android.</strong></p>
+
 <p align="center">
-  Minimalist Material 3 Expressive Android app featuring <strong>Tasks</strong> (dot-grid countdowns) and <strong>Events</strong> (target-date days counters) as freely resizable home screen widgets for phones and tablets.
+  Clean ColorOS-style flat frosted widgets for <strong>Tasks</strong> (dot-grid countdowns) and <strong>Events</strong> (target-date counters), independently configurable and freely resizable on phones and tablets.
 </p>
 
 <p align="center">
-  <a href="https://github.com/aajib-mohammad/Dodget/releases/latest"><strong>Download Latest APK (v4.0.2)</strong></a>
+  <a href="https://github.com/aajib-mohammad/Dodget/releases/latest"><strong>Download Latest APK (v4.1.0)</strong></a>
 </p>
 
 ---

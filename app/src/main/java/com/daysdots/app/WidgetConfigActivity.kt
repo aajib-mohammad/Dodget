@@ -10,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
@@ -56,10 +49,12 @@ import com.daysdots.app.data.AppState
 import com.daysdots.app.data.CountdownEvent
 import com.daysdots.app.data.EventImageStore
 import com.daysdots.app.data.ItemKind
-import com.daysdots.app.data.formatDisplay
+import com.daysdots.app.data.formatCompact
+import com.daysdots.app.ui.CompactPill
 import com.daysdots.app.ui.CreateScreen
-import com.daysdots.app.ui.SmallPill
 import com.daysdots.app.ui.components.DotGridCanvas
+import com.daysdots.app.ui.components.squeezeClick
+import com.daysdots.app.ui.theme.AppShape
 import com.daysdots.app.ui.theme.DaysDotsTheme
 import com.daysdots.app.ui.theme.LocalGlassPalette
 import com.daysdots.app.widget.WidgetUpdater
@@ -92,11 +87,7 @@ class WidgetConfigActivity : ComponentActivity() {
             var showCreator by remember { mutableStateOf(false) }
             var filterKind by remember { mutableStateOf<ItemKind?>(null) }
 
-            DaysDotsTheme(
-                themeMode = state.themeMode,
-                useSystemColors = state.useSystemColors,
-                customAppAccentArgb = state.customAppAccentArgb
-            ) {
+            DaysDotsTheme(themeMode = state.themeMode) {
                 val palette = LocalGlassPalette.current
                 Box(
                     modifier = Modifier
@@ -109,12 +100,12 @@ class WidgetConfigActivity : ComponentActivity() {
                             appState = state,
                             initialKind = filterKind ?: ItemKind.DOT_WIDGET,
                             editingEvent = null,
-                            bottomInsetPaddingDp = 32,
+                            bottomInsetPaddingDp = 28,
                             onCancel = { showCreator = false },
                             onSave = { draft ->
                                 showCreator = false
                                 lifecycleScope.launch {
-                                    val created = repo.upsertEvent(draft)
+                                    val (created, _) = repo.upsertEvent(draft)
                                     selectEventAndFinish(created)
                                 }
                             }
@@ -127,29 +118,22 @@ class WidgetConfigActivity : ComponentActivity() {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .widthIn(max = 720.dp)
+                                .widthIn(max = 680.dp)
                                 .statusBarsPadding()
                                 .navigationBarsPadding()
-                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                                .padding(horizontal = 18.dp, vertical = 16.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column {
-                                    Text(
-                                        text = "Pick Widget Content",
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.textPrimary
-                                    )
-                                    Text(
-                                        text = "Choose any Task or Event",
-                                        fontSize = 12.sp,
-                                        color = palette.textMuted
-                                    )
-                                }
+                                Text(
+                                    text = "Choose widget",
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
                                 TextButton(onClick = { finish() }) {
                                     Text("Cancel", color = palette.textSecondary)
                                 }
@@ -158,21 +142,21 @@ class WidgetConfigActivity : ComponentActivity() {
                             Spacer(modifier = Modifier.height(10.dp))
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SmallPill("All", filterKind == null) { filterKind = null }
-                                SmallPill("Tasks", filterKind == ItemKind.DOT_WIDGET) {
+                                CompactPill("All", filterKind == null, { filterKind = null })
+                                CompactPill("Tasks", filterKind == ItemKind.DOT_WIDGET, {
                                     filterKind = ItemKind.DOT_WIDGET
-                                }
-                                SmallPill("Events", filterKind == ItemKind.EVENT_COUNTER) {
+                                })
+                                CompactPill("Events", filterKind == ItemKind.EVENT_COUNTER, {
                                     filterKind = ItemKind.EVENT_COUNTER
-                                }
+                                })
                             }
 
                             Spacer(modifier = Modifier.height(14.dp))
 
                             LazyColumn(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(bottom = 16.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(bottom = 14.dp)
                             ) {
                                 items(visibleItems, key = { it.id }) { event ->
                                     val snapshot = remember(event) { event.snapshot() }
@@ -180,61 +164,24 @@ class WidgetConfigActivity : ComponentActivity() {
                                     val thumb = remember(event.eventImagePath) {
                                         EventImageStore.loadBitmap(event.eventImagePath)?.asImageBitmap()
                                     }
-                                    val shape = RoundedCornerShape(22.dp)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(shape)
+                                            .clip(AppShape)
                                             .background(palette.surface)
-                                            .border(1.dp, palette.outline, shape)
-                                            .clickable { selectEventAndFinish(event) }
-                                            .padding(16.dp),
+                                            .border(1.dp, palette.contourBorder, AppShape)
+                                            .squeezeClick(pressedScale = 0.97f) {
+                                                selectEventAndFinish(event)
+                                            }
+                                            .padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            val prefix = if (isEvent && event.eventEmoji.isNotBlank()) "${event.eventEmoji} " else ""
-                                            Text(
-                                                text = "$prefix${event.title.uppercase()}",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                letterSpacing = 0.8.sp,
-                                                color = palette.textSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Row(verticalAlignment = Alignment.Bottom) {
-                                                Text(
-                                                    text = snapshot.counterNumber,
-                                                    fontSize = if (snapshot.counterNumber.length > 5) 22.sp else 28.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.textPrimary
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = snapshot.counterCaption,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = palette.textMuted,
-                                                    modifier = Modifier.padding(bottom = 4.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = "${if (isEvent) "Event" else "Task"} · ${event.targetDate.formatDisplay()}",
-                                                fontSize = 11.sp,
-                                                color = palette.textMuted
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.width(12.dp))
-
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .width(108.dp)
-                                                .height(68.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(palette.surfaceContainer)
+                                                .size(width = 64.dp, height = 44.dp)
+                                                .clip(AppShape)
+                                                .background(palette.surfaceMuted)
                                         ) {
                                             when {
                                                 thumb != null -> Image(
@@ -245,9 +192,9 @@ class WidgetConfigActivity : ComponentActivity() {
                                                 )
                                                 isEvent && !event.eventShowDots -> Text(
                                                     text = event.eventEmoji.ifBlank { "📅" },
-                                                    fontSize = 26.sp
+                                                    fontSize = 20.sp
                                                 )
-                                                else -> Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                                                else -> Box(modifier = Modifier.fillMaxSize().padding(5.dp)) {
                                                     DotGridCanvas(
                                                         snapshot = snapshot,
                                                         enableGlow = state.widgetDotGlow,
@@ -256,28 +203,58 @@ class WidgetConfigActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
+
+                                        Spacer(modifier = Modifier.width(12.dp))
+
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            val prefix = if (isEvent && event.eventEmoji.isNotBlank()) "${event.eventEmoji} " else ""
+                                            Text(
+                                                text = "$prefix${event.title}",
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = event.targetDate.formatCompact(),
+                                                fontSize = 12.sp,
+                                                color = palette.textMuted
+                                            )
+                                        }
+
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = snapshot.counterNumber,
+                                                fontSize = if (snapshot.counterNumber.length > 5) 14.sp else 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.accent
+                                            )
+                                            Text(
+                                                text = snapshot.counterCaption,
+                                                fontSize = 9.sp,
+                                                color = palette.textMuted
+                                            )
+                                        }
                                     }
                                 }
                             }
 
-                            Button(
-                                onClick = { showCreator = true },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = palette.onAccent
-                                ),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
+                                    .height(46.dp)
+                                    .clip(AppShape)
+                                    .background(palette.accent)
+                                    .squeezeClick(pressedScale = 0.96f) { showCreator = true }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = "New",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.onAccent
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Create New", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

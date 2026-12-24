@@ -1,72 +1,76 @@
 package com.daysdots.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.daysdots.app.data.ThemeMode
 
+/** Single uniform corner radius used across cards, buttons, pills, inputs, and bars. */
+val AppCornerRadius = 24.dp
+val AppShape = RoundedCornerShape(AppCornerRadius)
+
 /**
- * Lightweight Material 3 Expressive flat tonal palette.
- * Avoids stacked blur/gradient/shadow layers for crisp 120fps tablet rendering.
+ * Clean OEM ColorOS 17 flat frosted theme.
+ * Surfaces stay strictly neutral (soft white / matte charcoal) with crisp 1px contour
+ * borders. Only buttons, toggles, and active indicators adopt the system accent palette.
  */
-data class ExpressivePalette(
+data class ColorOsPalette(
     val isDark: Boolean,
-    val useSystemColors: Boolean,
     val accent: Color,
     val onAccent: Color,
-    val accentContainer: Color,
-    val onAccentContainer: Color,
+    val accentSoft: Color,
     val accentArgb: Int,
     val background: Color,
     val surface: Color,
-    val surfaceContainer: Color,
-    val surfaceContainerHigh: Color,
-    val outline: Color,
+    val surfaceFrosted: Color,
+    val surfaceMuted: Color,
+    val contourBorder: Color,
+    val contourTop: Color,
+    val divider: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
-    val navContainer: Color,
+    val railBackground: Color,
     val danger: Color
 )
 
-private val DefaultDark = ExpressivePalette(
-    isDark = true,
-    useSystemColors = false,
-    accent = Color(0xFFFF8A3D),
-    onAccent = Color(0xFF13151B),
-    accentContainer = Color(0x33FF8A3D),
-    onAccentContainer = Color(0xFFFFB27D),
-    accentArgb = 0xFFFF8A3D.toInt(),
-    background = Color(0xFF0E1014),
-    surface = Color(0xFF161920),
-    surfaceContainer = Color(0xFF1D212A),
-    surfaceContainerHigh = Color(0xFF252A35),
-    outline = Color(0x24FFFFFF),
-    textPrimary = Color(0xFFF3F4F6),
-    textSecondary = Color(0xB8F3F4F6),
-    textMuted = Color(0x78F3F4F6),
-    navContainer = Color(0xFF1E222B),
-    danger = Color(0xFFFF6B6B)
+private val FallbackLight = ColorOsPalette(
+    isDark = false,
+    accent = Color(0xFFE85D2A),
+    onAccent = Color(0xFFFFFFFF),
+    accentSoft = Color(0x1AE85D2A),
+    accentArgb = 0xFFE85D2A.toInt(),
+    background = Color(0xFFF2F3F5),
+    surface = Color(0xFFFFFFFF),
+    surfaceFrosted = Color(0xE0FFFFFF),
+    surfaceMuted = Color(0xFFE9EBEF),
+    contourBorder = Color(0x1410141C),
+    contourTop = Color(0xD9FFFFFF),
+    divider = Color(0x1210141C),
+    textPrimary = Color(0xFF111318),
+    textSecondary = Color(0xFF646973),
+    textMuted = Color(0xFF9398A2),
+    railBackground = Color(0xF5FFFFFF),
+    danger = Color(0xFFD93F3F)
 )
 
-val LocalGlassPalette = staticCompositionLocalOf { DefaultDark }
+val LocalGlassPalette = staticCompositionLocalOf { FallbackLight }
 
 @Composable
 fun DaysDotsTheme(
     themeMode: ThemeMode,
-    useSystemColors: Boolean,
-    customAppAccentArgb: Int,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -76,85 +80,99 @@ fun DaysDotsTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
-    val dynamicScheme = if (useSystemColors) {
-        if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else null
-
-    val accent = dynamicScheme?.primary ?: Color(customAppAccentArgb or (0xFF shl 24))
-    val onAccent = dynamicScheme?.onPrimary ?: if (accent.luminance() > 0.52f) {
-        Color(0xFF12141A)
-    } else {
-        Color(0xFFF8F9FC)
-    }
-    val accentContainer = dynamicScheme?.primaryContainer ?: accent.copy(alpha = if (useDark) 0.24f else 0.16f)
-    val onAccentContainer = dynamicScheme?.onPrimaryContainer ?: if (useDark) {
-        lerp(accent, Color.White, 0.35f)
-    } else {
-        lerp(accent, Color.Black, 0.30f)
+    // Pull ONLY the single system accent hue for buttons/toggles/FAB — keep surfaces clean & neutral.
+    val systemAccent = remember(context, useDark) {
+        runCatching {
+            val resId = if (useDark) {
+                android.R.color.system_accent1_400
+            } else {
+                android.R.color.system_accent1_600
+            }
+            Color(ContextCompat.getColor(context, resId))
+        }.getOrElse {
+            if (useDark) Color(0xFFFF7B39) else Color(0xFFE85D2A)
+        }
     }
 
-    val background = dynamicScheme?.background ?: if (useDark) Color(0xFF0E1014) else Color(0xFFF2F4F7)
-    val surface = dynamicScheme?.surfaceContainerLow ?: if (useDark) Color(0xFF161920) else Color(0xFFFFFFFF)
-    val surfaceContainer = dynamicScheme?.surfaceContainer ?: if (useDark) Color(0xFF1D212A) else Color(0xFFE9ECF2)
-    val surfaceContainerHigh = dynamicScheme?.surfaceContainerHigh ?: if (useDark) Color(0xFF252A35) else Color(0xFFDFE4EC)
-    val outline = dynamicScheme?.outlineVariant ?: if (useDark) Color(0x24FFFFFF) else Color(0x1C141820)
-    val navContainer = dynamicScheme?.surfaceContainerHigh ?: if (useDark) Color(0xFF1E222B) else Color(0xFFFFFFFF)
+    val onAccent = if (systemAccent.luminance() > 0.54f) {
+        Color(0xFF111318)
+    } else {
+        Color(0xFFFFFFFF)
+    }
 
-    val palette = ExpressivePalette(
-        isDark = useDark,
-        useSystemColors = useSystemColors,
-        accent = accent,
-        onAccent = onAccent,
-        accentContainer = accentContainer,
-        onAccentContainer = onAccentContainer,
-        accentArgb = accent.toArgb(),
-        background = background,
-        surface = surface,
-        surfaceContainer = surfaceContainer,
-        surfaceContainerHigh = surfaceContainerHigh,
-        outline = outline,
-        textPrimary = dynamicScheme?.onBackground ?: if (useDark) Color(0xFFF3F4F6) else Color(0xFF141820),
-        textSecondary = dynamicScheme?.onSurfaceVariant ?: if (useDark) Color(0xB8F3F4F6) else Color(0xA6141820),
-        textMuted = if (useDark) Color(0x78F3F4F6) else Color(0x73141820),
-        navContainer = navContainer,
-        danger = dynamicScheme?.error ?: if (useDark) Color(0xFFFF6B6B) else Color(0xFFD93F3F)
-    )
+    val palette = if (useDark) {
+        ColorOsPalette(
+            isDark = true,
+            accent = systemAccent,
+            onAccent = onAccent,
+            accentSoft = systemAccent.copy(alpha = 0.18f),
+            accentArgb = systemAccent.toArgb(),
+            background = Color(0xFF0A0B0E),
+            surface = Color(0xFF17191E),
+            surfaceFrosted = Color(0xD91A1D23),
+            surfaceMuted = Color(0xFF22252C),
+            contourBorder = Color(0x26FFFFFF),
+            contourTop = Color(0x47FFFFFF),
+            divider = Color(0x14FFFFFF),
+            textPrimary = Color(0xFFF4F5F7),
+            textSecondary = Color(0xFFA2A7B2),
+            textMuted = Color(0xFF6F747F),
+            railBackground = Color(0xFF121418),
+            danger = Color(0xFFFF6B6B)
+        )
+    } else {
+        ColorOsPalette(
+            isDark = false,
+            accent = systemAccent,
+            onAccent = onAccent,
+            accentSoft = systemAccent.copy(alpha = 0.14f),
+            accentArgb = systemAccent.toArgb(),
+            background = Color(0xFFF2F3F5),
+            surface = Color(0xFFFFFFFF),
+            surfaceFrosted = Color(0xDBFFFFFF),
+            surfaceMuted = Color(0xFFE9EBEF),
+            contourBorder = Color(0x1410141C),
+            contourTop = Color(0xE6FFFFFF),
+            divider = Color(0x1210141C),
+            textPrimary = Color(0xFF111318),
+            textSecondary = Color(0xFF646973),
+            textMuted = Color(0xFF9398A2),
+            railBackground = Color(0xFFF9FAFB),
+            danger = Color(0xFFD93F3F)
+        )
+    }
 
-    val colorScheme = dynamicScheme ?: if (useDark) {
+    val scheme = if (useDark) {
         darkColorScheme(
-            primary = accent,
-            onPrimary = onAccent,
-            primaryContainer = accentContainer,
-            onPrimaryContainer = onAccentContainer,
-            background = background,
-            surface = surface,
-            surfaceContainer = surfaceContainer,
-            surfaceContainerHigh = surfaceContainerHigh,
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            background = palette.background,
+            surface = palette.surface,
+            surfaceContainer = palette.surfaceMuted,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outlineVariant = outline
+            outlineVariant = palette.contourBorder,
+            error = palette.danger
         )
     } else {
         lightColorScheme(
-            primary = accent,
-            onPrimary = onAccent,
-            primaryContainer = accentContainer,
-            onPrimaryContainer = onAccentContainer,
-            background = background,
-            surface = surface,
-            surfaceContainer = surfaceContainer,
-            surfaceContainerHigh = surfaceContainerHigh,
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            background = palette.background,
+            surface = palette.surface,
+            surfaceContainer = palette.surfaceMuted,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outlineVariant = outline
+            outlineVariant = palette.contourBorder,
+            error = palette.danger
         )
     }
 
     CompositionLocalProvider(LocalGlassPalette provides palette) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = scheme,
             content = content
         )
     }

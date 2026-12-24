@@ -26,30 +26,31 @@ import kotlin.math.roundToInt
 
 object WidgetUpdater {
 
+    private val providers = listOf(
+        DaysDotsWidget2x2Provider::class.java to Pair(156, 156),
+        DaysDotsWidget2x4Provider::class.java to Pair(156, 304),
+        DaysDotsWidget4x2Provider::class.java to Pair(320, 156),
+        DaysDotsWidget4x4Provider::class.java to Pair(320, 310),
+        DaysDotsWidget6x2Provider::class.java to Pair(470, 156),
+        DaysDotsWidget6x4Provider::class.java to Pair(470, 310),
+        DaysDotsWidget8x2Provider::class.java to Pair(620, 156),
+        DaysDotsWidget8x4Provider::class.java to Pair(620, 310),
+        DaysDotsWidget10x2Provider::class.java to Pair(760, 156),
+        DaysDotsWidget10x4Provider::class.java to Pair(760, 310),
+        DaysDotsWidget10x6Provider::class.java to Pair(760, 460),
+        DaysDotsWidget12x4Provider::class.java to Pair(900, 310)
+    )
+
     suspend fun updateAllWidgets(context: Context) {
         val appContext = context.applicationContext
         val manager = AppWidgetManager.getInstance(appContext)
         val repository = CountdownRepository(appContext)
         val state = repository.getState()
 
-        val providers = listOf(
-            DaysDotsWidget2x2Provider::class.java to Pair(156, 156),
-            DaysDotsWidget2x4Provider::class.java to Pair(156, 304),
-            DaysDotsWidget4x2Provider::class.java to Pair(320, 156),
-            DaysDotsWidget4x4Provider::class.java to Pair(320, 310),
-            DaysDotsWidget6x2Provider::class.java to Pair(470, 156),
-            DaysDotsWidget6x4Provider::class.java to Pair(470, 310),
-            DaysDotsWidget8x2Provider::class.java to Pair(620, 156),
-            DaysDotsWidget8x4Provider::class.java to Pair(620, 310),
-            DaysDotsWidget10x2Provider::class.java to Pair(760, 156),
-            DaysDotsWidget10x4Provider::class.java to Pair(760, 310),
-            DaysDotsWidget10x6Provider::class.java to Pair(760, 460),
-            DaysDotsWidget12x4Provider::class.java to Pair(900, 310)
-        )
-
         providers.forEach { (providerClass, fallbackSizeDp) ->
             val ids = manager.getAppWidgetIds(ComponentName(appContext, providerClass))
             ids.forEach { id ->
+                val event = repository.resolveAndClaimEventForWidget(id)
                 val options = manager.getAppWidgetOptions(id)
                 updateWidget(
                     context = appContext,
@@ -57,9 +58,43 @@ object WidgetUpdater {
                     appWidgetId = id,
                     options = options,
                     state = state,
+                    event = event,
                     fallbackWidthDp = fallbackSizeDp.first,
                     fallbackHeightDp = fallbackSizeDp.second
                 )
+            }
+        }
+    }
+
+    /**
+     * Refreshes ONLY the home screen widgets explicitly bound to [eventId].
+     * All other widgets on the home screen remain completely untouched.
+     */
+    suspend fun updateWidgetsForEvent(context: Context, eventId: String) {
+        val appContext = context.applicationContext
+        val repository = CountdownRepository(appContext)
+        val targetIds = repository.widgetIdsForEvent(eventId).toSet()
+        if (targetIds.isEmpty()) return
+
+        val manager = AppWidgetManager.getInstance(appContext)
+        val state = repository.getState()
+        providers.forEach { (providerClass, fallbackSizeDp) ->
+            val ids = manager.getAppWidgetIds(ComponentName(appContext, providerClass))
+            ids.forEach { id ->
+                if (id in targetIds) {
+                    val event = repository.resolveAndClaimEventForWidget(id)
+                    val options = manager.getAppWidgetOptions(id)
+                    updateWidget(
+                        context = appContext,
+                        manager = manager,
+                        appWidgetId = id,
+                        options = options,
+                        state = state,
+                        event = event,
+                        fallbackWidthDp = fallbackSizeDp.first,
+                        fallbackHeightDp = fallbackSizeDp.second
+                    )
+                }
             }
         }
     }
@@ -74,8 +109,9 @@ object WidgetUpdater {
         val manager = AppWidgetManager.getInstance(appContext)
         val repository = CountdownRepository(appContext)
         val state = repository.getState()
+        val event = repository.resolveAndClaimEventForWidget(appWidgetId)
         val options = manager.getAppWidgetOptions(appWidgetId)
-        updateWidget(appContext, manager, appWidgetId, options, state, fallbackWidthDp, fallbackHeightDp)
+        updateWidget(appContext, manager, appWidgetId, options, state, event, fallbackWidthDp, fallbackHeightDp)
     }
 
     private fun updateWidget(
@@ -84,11 +120,11 @@ object WidgetUpdater {
         appWidgetId: Int,
         options: Bundle?,
         state: AppState,
+        event: com.daysdots.app.data.CountdownEvent?,
         fallbackWidthDp: Int,
         fallbackHeightDp: Int,
         qualityScale: Float = 1.0f
     ) {
-        val event = CountdownRepository(context).resolveEventForWidget(state, appWidgetId)
         val isDark = when (state.themeMode) {
             ThemeMode.DARK -> true
             ThemeMode.LIGHT -> false
@@ -97,13 +133,6 @@ object WidgetUpdater {
                 nightFlags == Configuration.UI_MODE_NIGHT_YES
             }
         }
-
-        val systemSeedArgb: Int? = if (state.useSystemColors) {
-            runCatching {
-                val colorRes = if (isDark) android.R.color.system_accent1_400 else android.R.color.system_accent1_500
-                ContextCompat.getColor(context, colorRes)
-            }.getOrNull()
-        } else null
 
         val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val optMinW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)?.takeIf { it > 0 }
@@ -135,7 +164,7 @@ object WidgetUpdater {
             isDark = isDark,
             opacity = state.widgetBgOpacity,
             customRgb = event?.customBgColorRgb,
-            systemSeedArgb = systemSeedArgb
+            systemSeedArgb = null
         )
 
         val bgBitmap = DotGridRenderer.renderCardBackground(
@@ -344,6 +373,7 @@ object WidgetUpdater {
                     appWidgetId = appWidgetId,
                     options = options,
                     state = state,
+                    event = event,
                     fallbackWidthDp = fallbackWidthDp,
                     fallbackHeightDp = fallbackHeightDp,
                     qualityScale = 0.55f

@@ -69,12 +69,11 @@ fun DotGridPreviewCard(
     val opacity = overrideOpacity ?: appState.widgetBgOpacity
     val cornerDp = overrideCornerDp ?: appState.widgetCornerRadiusDp
 
-    val systemSeedArgb = if (appState.useSystemColors) palette.accentArgb else null
     val cardColorArgb = event.bgPreset.resolveColor(
         isDark = palette.isDark,
         opacity = opacity,
         customRgb = event.customBgColorRgb,
-        systemSeedArgb = systemSeedArgb
+        systemSeedArgb = null
     )
 
     val photoBitmap = remember(event.eventImagePath) {

@@ -66,9 +66,9 @@ fun CustomColorPicker(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(palette.surfaceContainer)
-            .border(1.dp, palette.outline, RoundedCornerShape(18.dp))
+            .clip(com.daysdots.app.ui.theme.AppShape)
+            .background(palette.surfaceMuted)
+            .border(1.dp, palette.contourBorder, com.daysdots.app.ui.theme.AppShape)
             .padding(14.dp)
     ) {
         Row(
@@ -79,16 +79,16 @@ fun CustomColorPicker(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(currentColor)
-                        .border(1.dp, palette.outline, CircleShape)
+                        .border(1.dp, palette.contourBorder, CircleShape)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = label,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = palette.textPrimary
                 )
             }
@@ -100,10 +100,9 @@ fun CustomColorPicker(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text("Hue", fontSize = 11.sp, color = palette.textMuted)
-        Spacer(modifier = Modifier.height(4.dp))
         Box(contentAlignment = Alignment.Center) {
             Box(
                 modifier = Modifier
@@ -126,7 +125,7 @@ fun CustomColorPicker(
             )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -142,7 +141,7 @@ fun CustomColorPicker(
                     },
                     valueRange = 0f..1f,
                     activeColor = currentColor,
-                    inactiveColor = palette.outline,
+                    inactiveColor = palette.divider,
                     thumbColor = currentColor
                 )
             }
@@ -156,7 +155,7 @@ fun CustomColorPicker(
                     },
                     valueRange = 0.05f..1f,
                     activeColor = currentColor,
-                    inactiveColor = palette.outline,
+                    inactiveColor = palette.divider,
                     thumbColor = currentColor
                 )
             }

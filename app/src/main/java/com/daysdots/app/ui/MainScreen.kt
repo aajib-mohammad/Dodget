@@ -1,19 +1,26 @@
 package com.daysdots.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,16 +29,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,14 +58,17 @@ import com.daysdots.app.data.AppState
 import com.daysdots.app.data.CountdownEvent
 import com.daysdots.app.data.EventImageStore
 import com.daysdots.app.data.ItemKind
-import com.daysdots.app.data.PassedDotMode
 import com.daysdots.app.data.PreviewWidgetSize
 import com.daysdots.app.data.ThemeMode
-import com.daysdots.app.data.formatDisplay
-import com.daysdots.app.ui.components.AppTab
+import com.daysdots.app.data.formatCompact
+import com.daysdots.app.ui.components.ColorOsBottomNav
+import com.daysdots.app.ui.components.ColorOsFab
+import com.daysdots.app.ui.components.ColorOsSideRail
 import com.daysdots.app.ui.components.DotGridCanvas
 import com.daysdots.app.ui.components.DotGridPreviewCard
-import com.daysdots.app.ui.components.GlossyBottomNavBar
+import com.daysdots.app.ui.components.NavSection
+import com.daysdots.app.ui.components.squeezeClick
+import com.daysdots.app.ui.theme.AppShape
 import com.daysdots.app.ui.theme.LocalGlassPalette
 
 @Composable
@@ -75,27 +80,27 @@ fun MainScreen(
     onSaveEvent: (CountdownEvent) -> Unit,
     onDeleteEvent: (String) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
-    onSetUseSystemColors: (Boolean) -> Unit,
-    onSetCustomAppAccent: (Int) -> Unit,
     onCommitNavBarScale: (Float) -> Unit,
     onCommitWidgetBgOpacity: (Float) -> Unit,
     onCommitWidgetCornerRadius: (Int) -> Unit,
     onSetWidgetShowBorder: (Boolean) -> Unit,
     onSetWidgetDotGlow: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
-    onPinWidget: (PreviewWidgetSize) -> Unit,
+    onPinWidget: (PreviewWidgetSize, String) -> Unit,
     onRefreshWidgetsNow: () -> Unit
 ) {
     val palette = LocalGlassPalette.current
     val haptics = LocalHapticFeedback.current
 
-    var activeTab by remember { mutableStateOf(AppTab.HOME) }
-    var homeKind by remember(initialHomeKind) { mutableStateOf(initialHomeKind) }
+    var activeSection by remember(initialHomeKind) {
+        mutableStateOf(
+            if (initialHomeKind == ItemKind.EVENT_COUNTER) NavSection.EVENTS else NavSection.TASKS
+        )
+    }
+    var showEditor by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<CountdownEvent?>(null) }
     var pendingDelete by remember { mutableStateOf<CountdownEvent?>(null) }
-
     var liveNavBarScale by remember(state.navBarScale) { mutableFloatStateOf(state.navBarScale) }
-    val bottomInsetDp = ((liveNavBarScale * 64f) + 52f).toInt()
 
     fun tick() {
         if (state.hapticsEnabled) {
@@ -103,128 +108,188 @@ fun MainScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
     ) {
-        when (activeTab) {
-            AppTab.HOME -> HomeTabContent(
-                state = state,
-                activeKind = homeKind,
-                selectedEventId = selectedEventId,
-                bottomInsetPaddingDp = bottomInsetDp,
-                onSwitchKind = {
-                    tick()
-                    homeKind = it
-                },
-                onSelectEvent = {
-                    tick()
-                    onSelectEvent(it)
-                },
-                onEditEvent = { evt ->
-                    tick()
-                    editingEvent = evt
-                    homeKind = evt.kind
-                    activeTab = AppTab.CREATE
-                },
-                onDeleteEvent = {
-                    tick()
-                    pendingDelete = it
-                },
-                onStartCreate = {
-                    tick()
-                    editingEvent = null
-                    activeTab = AppTab.CREATE
-                },
-                onPinWidget = {
-                    tick()
-                    onPinWidget(it)
-                }
-            )
+        val isTablet = maxWidth >= 600.dp
+        val bottomInsetDp = if (isTablet) 92 else ((liveNavBarScale * 58f) + 92f).toInt()
 
-            AppTab.CREATE -> CreateScreen(
-                appState = state,
-                initialKind = editingEvent?.kind ?: homeKind,
-                editingEvent = editingEvent,
-                bottomInsetPaddingDp = bottomInsetDp,
-                onCancel = {
-                    tick()
-                    editingEvent = null
-                    activeTab = AppTab.HOME
-                },
-                onSave = { saved ->
-                    tick()
-                    onSaveEvent(saved)
-                    homeKind = saved.kind
-                    editingEvent = null
-                    activeTab = AppTab.HOME
-                }
-            )
-
-            AppTab.SETTINGS -> SettingsScreen(
-                state = state,
-                bottomInsetPaddingDp = bottomInsetDp,
-                onLiveNavBarScalePreview = { liveNavBarScale = it },
-                onSetThemeMode = {
-                    tick()
-                    onSetThemeMode(it)
-                },
-                onSetUseSystemColors = {
-                    tick()
-                    onSetUseSystemColors(it)
-                },
-                onSetCustomAppAccent = onSetCustomAppAccent,
-                onCommitNavBarScale = onCommitNavBarScale,
-                onCommitWidgetBgOpacity = onCommitWidgetBgOpacity,
-                onCommitWidgetCornerRadius = onCommitWidgetCornerRadius,
-                onSetWidgetShowBorder = {
-                    tick()
-                    onSetWidgetShowBorder(it)
-                },
-                onSetWidgetDotGlow = {
-                    tick()
-                    onSetWidgetDotGlow(it)
-                },
-                onSetHapticsEnabled = onSetHapticsEnabled,
-                onRefreshWidgetsNow = {
-                    tick()
-                    onRefreshWidgetsNow()
-                }
-            )
+        val activeKind = if (activeSection == NavSection.EVENTS) {
+            ItemKind.EVENT_COUNTER
+        } else {
+            ItemKind.DOT_WIDGET
         }
 
-        GlossyBottomNavBar(
-            activeTab = activeTab,
-            scale = liveNavBarScale,
-            onSelectTab = { next ->
-                tick()
-                if (next == AppTab.CREATE && activeTab != AppTab.CREATE) {
-                    editingEvent = null
+        val mainContent: @Composable (Modifier) -> Unit = { contentMod ->
+            Box(modifier = contentMod) {
+                if (showEditor) {
+                    CreateScreen(
+                        appState = state,
+                        initialKind = editingEvent?.kind ?: activeKind,
+                        editingEvent = editingEvent,
+                        bottomInsetPaddingDp = if (isTablet) 28 else ((liveNavBarScale * 58f) + 36f).toInt(),
+                        onCancel = {
+                            tick()
+                            showEditor = false
+                            editingEvent = null
+                        },
+                        onSave = { saved ->
+                            tick()
+                            onSaveEvent(saved)
+                            activeSection = if (saved.kind == ItemKind.EVENT_COUNTER) {
+                                NavSection.EVENTS
+                            } else {
+                                NavSection.TASKS
+                            }
+                            showEditor = false
+                            editingEvent = null
+                        }
+                    )
+                } else {
+                    AnimatedContent(
+                        targetState = activeSection,
+                        transitionSpec = {
+                            fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                        },
+                        label = "sectionSwitch"
+                    ) { section ->
+                        when (section) {
+                            NavSection.TASKS, NavSection.EVENTS -> {
+                                val kind = if (section == NavSection.EVENTS) {
+                                    ItemKind.EVENT_COUNTER
+                                } else {
+                                    ItemKind.DOT_WIDGET
+                                }
+                                ItemsListScreen(
+                                    state = state,
+                                    kind = kind,
+                                    isTablet = isTablet,
+                                    selectedEventId = selectedEventId,
+                                    bottomInsetPaddingDp = bottomInsetDp,
+                                    onSelectEvent = {
+                                        tick()
+                                        onSelectEvent(it)
+                                    },
+                                    onEditEvent = { evt ->
+                                        tick()
+                                        editingEvent = evt
+                                        showEditor = true
+                                    },
+                                    onDeleteEvent = {
+                                        tick()
+                                        pendingDelete = it
+                                    },
+                                    onPinWidget = { size, eventId ->
+                                        tick()
+                                        onPinWidget(size, eventId)
+                                    }
+                                )
+                            }
+
+                            NavSection.SETTINGS -> SettingsScreen(
+                                state = state,
+                                bottomInsetPaddingDp = if (isTablet) 36 else ((liveNavBarScale * 58f) + 38f).toInt(),
+                                onLiveNavBarScalePreview = { liveNavBarScale = it },
+                                onSetThemeMode = {
+                                    tick()
+                                    onSetThemeMode(it)
+                                },
+                                onCommitNavBarScale = onCommitNavBarScale,
+                                onCommitWidgetBgOpacity = onCommitWidgetBgOpacity,
+                                onCommitWidgetCornerRadius = onCommitWidgetCornerRadius,
+                                onSetWidgetShowBorder = {
+                                    tick()
+                                    onSetWidgetShowBorder(it)
+                                },
+                                onSetWidgetDotGlow = {
+                                    tick()
+                                    onSetWidgetDotGlow(it)
+                                },
+                                onSetHapticsEnabled = onSetHapticsEnabled,
+                                onRefreshWidgetsNow = {
+                                    tick()
+                                    onRefreshWidgetsNow()
+                                }
+                            )
+                        }
+                    }
+
+                    // ColorOS 17 circular '+' FAB floating cleanly above bottom bar (phone) or bottom-center (tablet)
+                    if (activeSection != NavSection.SETTINGS) {
+                        ColorOsFab(
+                            onClick = {
+                                tick()
+                                editingEvent = null
+                                showEditor = true
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(
+                                    bottom = if (isTablet) 24.dp else ((liveNavBarScale * 58f) + 24f).dp
+                                )
+                        )
+                    }
                 }
-                activeTab = next
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+            }
+        }
+
+        if (isTablet) {
+            // Device-oriented tablet layout: ColorOS left vertical rail
+            Row(modifier = Modifier.fillMaxSize()) {
+                ColorOsSideRail(
+                    activeSection = activeSection,
+                    scale = liveNavBarScale,
+                    onSelect = { next ->
+                        tick()
+                        showEditor = false
+                        editingEvent = null
+                        activeSection = next
+                    }
+                )
+                mainContent(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        } else {
+            // Phone layout: ColorOS floating frosted bottom capsule
+            Box(modifier = Modifier.fillMaxSize()) {
+                mainContent(Modifier.fillMaxSize())
+                if (!showEditor) {
+                    ColorOsBottomNav(
+                        activeSection = activeSection,
+                        scale = liveNavBarScale,
+                        onSelect = { next ->
+                            tick()
+                            activeSection = next
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
     }
 
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            containerColor = palette.surfaceContainerHigh,
+            shape = AppShape,
+            containerColor = palette.surface,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
             title = { Text("Delete \"${target.title}\"?") },
-            text = { Text("Any home screen widget showing this item will switch to another entry.") },
+            text = { Text("Placed widgets keep their own copy.") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onDeleteEvent(target.id)
                         pendingDelete = null
                     }
-                ) {
-                    Text("Delete", color = palette.danger)
-                }
+                ) { Text("Delete", color = palette.danger) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
@@ -236,26 +301,25 @@ fun MainScreen(
 }
 
 @Composable
-private fun HomeTabContent(
+private fun ItemsListScreen(
     state: AppState,
-    activeKind: ItemKind,
+    kind: ItemKind,
+    isTablet: Boolean,
     selectedEventId: String?,
     bottomInsetPaddingDp: Int,
-    onSwitchKind: (ItemKind) -> Unit,
     onSelectEvent: (String) -> Unit,
     onEditEvent: (CountdownEvent) -> Unit,
     onDeleteEvent: (CountdownEvent) -> Unit,
-    onStartCreate: () -> Unit,
-    onPinWidget: (PreviewWidgetSize) -> Unit
+    onPinWidget: (PreviewWidgetSize, String) -> Unit
 ) {
     val palette = LocalGlassPalette.current
     var previewSize by remember { mutableStateOf(PreviewWidgetSize.WIDE_4X2) }
 
-    val filteredItems = remember(state.events, activeKind) {
-        state.events.filter { it.kind == activeKind }
+    val filtered = remember(state.events, kind) {
+        state.events.filter { it.kind == kind }
     }
-    val selectedEvent = remember(filteredItems, selectedEventId) {
-        filteredItems.firstOrNull { it.id == selectedEventId } ?: filteredItems.firstOrNull()
+    val selectedEvent = remember(filtered, selectedEventId) {
+        filtered.firstOrNull { it.id == selectedEventId } ?: filtered.firstOrNull()
     }
     val selectedSnapshot = remember(selectedEvent) { selectedEvent?.snapshot() }
 
@@ -263,96 +327,51 @@ private fun HomeTabContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
+                .widthIn(max = if (isTablet) 960.dp else 680.dp)
                 .statusBarsPadding(),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 14.dp,
+                start = if (isTablet) 24.dp else 18.dp,
+                end = if (isTablet) 24.dp else 18.dp,
+                top = 18.dp,
                 bottom = bottomInsetPaddingDp.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Minimal ColorOS-style bold header only
             item {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = "Dodget",
-                                fontSize = 27.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.7).sp,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "Dot-grid Tasks & Event counters",
-                                fontSize = 12.sp,
-                                color = palette.textMuted
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.accentContainer)
-                                .padding(horizontal = 11.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "${filteredItems.size} ${if (activeKind == ItemKind.EVENT_COUNTER) "Events" else "Tasks"}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.onAccentContainer
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    KindSegmentedToggle(
-                        selected = activeKind,
-                        onSelect = onSwitchKind
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = kind.label,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "${filtered.size}",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textMuted
                     )
                 }
             }
 
-            // Live Preview + Dedicated Pin Button BELOW the preview
-            if (selectedSnapshot != null) {
+            // Preview card + dedicated Pin button directly under it
+            if (selectedEvent != null && selectedSnapshot != null) {
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(AppShape)
                             .background(palette.surface)
-                            .border(1.dp, palette.outline, RoundedCornerShape(24.dp))
+                            .border(1.dp, palette.contourBorder, AppShape)
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "WIDGET PREVIEW",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.9.sp,
-                                color = palette.textMuted
-                            )
-                            Text(
-                                text = "${previewSize.label} · ${previewSize.subtitle}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.textSecondary
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -360,7 +379,7 @@ private fun HomeTabContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             PreviewWidgetSize.entries.forEach { sz ->
-                                SmallPill(
+                                CompactPill(
                                     label = sz.label,
                                     selected = previewSize == sz,
                                     onClick = { previewSize = sz }
@@ -368,7 +387,7 @@ private fun HomeTabContent(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         DotGridPreviewCard(
                             snapshot = selectedSnapshot,
@@ -376,96 +395,79 @@ private fun HomeTabContent(
                             appState = state
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        val summary = if (activeKind == ItemKind.EVENT_COUNTER) {
-                            "${selectedSnapshot.event.eventCounterStyle.label} · Target ${selectedSnapshot.event.targetDate.formatDisplay()}"
-                        } else if (selectedSnapshot.isCompactScaled) {
-                            "${selectedSnapshot.totalDays}d → 100 compact dots"
-                        } else {
-                            "${selectedSnapshot.totalDots} exact dots · ${selectedSnapshot.passedDays} passed"
-                        }
-                        Text(
-                            text = summary,
-                            fontSize = 11.sp,
-                            color = palette.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Dedicated Pin button directly under the widget preview
-                        Button(
-                            onClick = { onPinWidget(previewSize) },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.accent,
-                                contentColor = palette.onAccent
-                            ),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(44.dp)
+                                .clip(AppShape)
+                                .background(palette.accent)
+                                .squeezeClick(pressedScale = 0.96f) {
+                                    onPinWidget(previewSize, selectedEvent.id)
+                                }
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Pin ${previewSize.label} to Home Screen",
+                                text = "Pin ${previewSize.label}",
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.onAccent
                             )
                         }
                     }
                 }
             }
 
-            item {
-                Text(
-                    text = if (activeKind == ItemKind.EVENT_COUNTER) "YOUR EVENTS" else "YOUR TASKS",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    color = palette.textMuted,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-
-            if (filteredItems.isEmpty()) {
+            if (filtered.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(AppShape)
                             .background(palette.surface)
-                            .border(1.dp, palette.outline, RoundedCornerShape(22.dp))
-                            .clickable(onClick = onStartCreate)
+                            .border(1.dp, palette.contourBorder, AppShape)
                             .padding(28.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (activeKind == ItemKind.EVENT_COUNTER) {
-                                "Tap + to add your first Event."
-                            } else {
-                                "Tap + to add your first Task."
-                            },
+                            text = if (kind == ItemKind.EVENT_COUNTER) "No events yet" else "No tasks yet",
                             fontSize = 14.sp,
-                            color = palette.textSecondary
+                            color = palette.textMuted
                         )
                     }
                 }
+            } else if (isTablet) {
+                val pairs = filtered.chunked(2)
+                items(pairs, key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { item ->
+                            ItemTileCard(
+                                event = item,
+                                selected = item.id == selectedEvent?.id,
+                                enableGlow = state.widgetDotGlow,
+                                onSelect = { onSelectEvent(item.id) },
+                                onEdit = { onEditEvent(item) },
+                                onDelete = { onDeleteEvent(item) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             } else {
-                items(filteredItems, key = { it.id }) { event ->
-                    HomeItemRow(
-                        event = event,
-                        selected = event.id == selectedEvent?.id,
+                items(filtered, key = { it.id }) { item ->
+                    ItemTileCard(
+                        event = item,
+                        selected = item.id == selectedEvent?.id,
                         enableGlow = state.widgetDotGlow,
-                        onSelect = { onSelectEvent(event.id) },
-                        onEdit = { onEditEvent(event) },
-                        onDelete = { onDeleteEvent(event) }
+                        onSelect = { onSelectEvent(item.id) },
+                        onEdit = { onEditEvent(item) },
+                        onDelete = { onDeleteEvent(item) },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -474,54 +476,52 @@ private fun HomeTabContent(
 }
 
 @Composable
-private fun HomeItemRow(
+private fun ItemTileCard(
     event: CountdownEvent,
     selected: Boolean,
     enableGlow: Boolean,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalGlassPalette.current
     val snapshot = remember(event) { event.snapshot() }
-    val dotColor = Color(event.resolvedDotColor(palette.isDark))
     val isEvent = event.kind == ItemKind.EVENT_COUNTER
-    val thumbBitmap = remember(event.eventImagePath) {
+    val thumb = remember(event.eventImagePath) {
         EventImageStore.loadBitmap(event.eventImagePath)?.asImageBitmap()
     }
-    val shape = RoundedCornerShape(22.dp)
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) palette.surfaceContainer else palette.surface)
+        modifier = modifier
+            .clip(AppShape)
+            .background(palette.surface)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) dotColor.copy(alpha = 0.72f) else palette.outline,
-                shape = shape
+                color = if (selected) palette.accent else palette.contourBorder,
+                shape = AppShape
             )
-            .clickable(onClick = onSelect)
+            .squeezeClick(pressedScale = 0.97f, onClick = onSelect)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = 58.dp, height = 40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.surfaceContainerHigh)
+                .size(width = 50.dp, height = 36.dp)
+                .clip(AppShape)
+                .background(palette.surfaceMuted)
         ) {
             when {
-                thumbBitmap != null -> Image(
-                    bitmap = thumbBitmap,
+                thumb != null -> Image(
+                    bitmap = thumb,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
                 isEvent && !event.eventShowDots -> Text(
                     text = event.eventEmoji.ifBlank { "📅" },
-                    fontSize = 20.sp
+                    fontSize = 18.sp
                 )
                 else -> Box(modifier = Modifier.fillMaxSize().padding(5.dp)) {
                     DotGridCanvas(
@@ -545,44 +545,40 @@ private fun HomeItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            val sub = if (isEvent) {
-                "${event.targetDate.formatDisplay()} · ${event.eventCounterStyle.shortLabel}"
-            } else {
-                val modeText = if (event.passedDotMode == PassedDotMode.REMOVE) "Remove" else "Dim"
-                "${event.targetDate.formatDisplay()} · $modeText · ${event.dotShape.label}"
-            }
             Text(
-                text = sub,
-                fontSize = 11.sp,
+                text = event.targetDate.formatCompact(),
+                fontSize = 12.sp,
                 color = palette.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 1
             )
         }
 
         Column(
             horizontalAlignment = Alignment.End,
-            modifier = Modifier.padding(end = 4.dp)
+            modifier = Modifier.padding(end = 6.dp)
         ) {
             Text(
                 text = snapshot.counterNumber,
                 fontSize = if (snapshot.counterNumber.length > 5) 14.sp else 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.textPrimary,
+                color = if (selected) palette.accent else palette.textPrimary,
                 maxLines = 1
             )
             Text(
                 text = snapshot.counterCaption,
                 fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.5.sp,
                 color = palette.textMuted,
                 maxLines = 1
             )
         }
 
-        IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(AppShape)
+                .squeezeClick(pressedScale = 0.86f, onClick = onEdit)
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Edit,
                 contentDescription = "Edit",
@@ -590,7 +586,13 @@ private fun HomeItemRow(
                 modifier = Modifier.size(16.dp)
             )
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(AppShape)
+                .squeezeClick(pressedScale = 0.86f, onClick = onDelete)
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Delete,
                 contentDescription = "Delete",

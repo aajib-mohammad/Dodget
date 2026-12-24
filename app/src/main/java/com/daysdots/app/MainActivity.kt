@@ -1,5 +1,6 @@
 package com.daysdots.app
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -31,6 +32,7 @@ import com.daysdots.app.widget.DaysDotsWidget6x2Provider
 import com.daysdots.app.widget.DaysDotsWidget6x4Provider
 import com.daysdots.app.widget.DaysDotsWidget8x2Provider
 import com.daysdots.app.widget.DaysDotsWidget8x4Provider
+import com.daysdots.app.widget.PinSuccessReceiver
 import com.daysdots.app.widget.WidgetUpdater
 import kotlinx.coroutines.launch
 
@@ -62,11 +64,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by repo.stateFlow.collectAsState(initial = AppState())
 
-            DaysDotsTheme(
-                themeMode = state.themeMode,
-                useSystemColors = state.useSystemColors,
-                customAppAccentArgb = state.customAppAccentArgb
-            ) {
+            DaysDotsTheme(themeMode = state.themeMode) {
                 MainScreen(
                     state = state,
                     selectedEventId = selectedEventId,
@@ -74,9 +72,13 @@ class MainActivity : ComponentActivity() {
                     onSelectEvent = { selectedEventId = it },
                     onSaveEvent = { event ->
                         lifecycleScope.launch {
-                            val saved = repo.upsertEvent(event)
+                            val (saved, isEdit) = repo.upsertEvent(event)
                             selectedEventId = saved.id
-                            WidgetUpdater.updateAllWidgets(this@MainActivity)
+                            // Crucial: ONLY update widgets bound to THIS event when editing.
+                            // Creating a new Task/Event NEVER touches existing home screen widgets!
+                            if (isEdit) {
+                                WidgetUpdater.updateWidgetsForEvent(this@MainActivity, saved.id)
+                            }
                             MidnightScheduler.scheduleNextMidnight(this@MainActivity)
                         }
                     },
@@ -84,7 +86,6 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             repo.deleteEvent(id)
                             if (selectedEventId == id) selectedEventId = null
-                            WidgetUpdater.updateAllWidgets(this@MainActivity)
                         }
                     },
                     onSetThemeMode = { mode ->
@@ -92,15 +93,6 @@ class MainActivity : ComponentActivity() {
                             repo.setThemeMode(mode)
                             WidgetUpdater.updateAllWidgets(this@MainActivity)
                         }
-                    },
-                    onSetUseSystemColors = { enabled ->
-                        lifecycleScope.launch {
-                            repo.setUseSystemColors(enabled)
-                            WidgetUpdater.updateAllWidgets(this@MainActivity)
-                        }
-                    },
-                    onSetCustomAppAccent = { argb ->
-                        lifecycleScope.launch { repo.setCustomAppAccent(argb) }
                     },
                     onCommitNavBarScale = { scale ->
                         lifecycleScope.launch { repo.setNavBarScale(scale) }
@@ -132,16 +124,12 @@ class MainActivity : ComponentActivity() {
                     onSetHapticsEnabled = { enabled ->
                         lifecycleScope.launch { repo.setHapticsEnabled(enabled) }
                     },
-                    onPinWidget = { size -> requestPinWidget(size) },
+                    onPinWidget = { size, eventId -> requestPinWidget(size, eventId) },
                     onRefreshWidgetsNow = {
                         lifecycleScope.launch {
                             WidgetUpdater.updateAllWidgets(this@MainActivity)
                             MidnightScheduler.scheduleNextMidnight(this@MainActivity)
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Widgets refreshed",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            Toast.makeText(this@MainActivity, "Refreshed", Toast.LENGTH_SHORT).show()
                         }
                     }
                 )
@@ -157,38 +145,49 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestPinWidget(size: PreviewWidgetSize) {
-        val manager = AppWidgetManager.getInstance(this)
-        if (!manager.isRequestPinAppWidgetSupported) {
-            Toast.makeText(
-                this,
-                "Long-press your home screen to add a Dodget widget.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-        val providerClass = when (size) {
-            PreviewWidgetSize.SMALL_2X2 -> DaysDotsWidget2x2Provider::class.java
-            PreviewWidgetSize.TALL_2X4 -> DaysDotsWidget2x4Provider::class.java
-            PreviewWidgetSize.WIDE_4X2 -> DaysDotsWidget4x2Provider::class.java
-            PreviewWidgetSize.LARGE_4X4 -> DaysDotsWidget4x4Provider::class.java
-            PreviewWidgetSize.PANO_6X2 -> DaysDotsWidget6x2Provider::class.java
-            PreviewWidgetSize.SHOWCASE_6X4 -> DaysDotsWidget6x4Provider::class.java
-            PreviewWidgetSize.ULTRA_8X2 -> DaysDotsWidget8x2Provider::class.java
-            PreviewWidgetSize.BOARD_8X4 -> DaysDotsWidget8x4Provider::class.java
-            PreviewWidgetSize.CINEMA_10X2 -> DaysDotsWidget10x2Provider::class.java
-            PreviewWidgetSize.STUDIO_10X4 -> DaysDotsWidget10x4Provider::class.java
-            PreviewWidgetSize.CANVAS_10X6 -> DaysDotsWidget10x6Provider::class.java
-            PreviewWidgetSize.MEGA_12X4 -> DaysDotsWidget12x4Provider::class.java
-        }
-        val component = ComponentName(this, providerClass)
-        val requested = manager.requestPinAppWidget(component, null, null)
-        if (!requested) {
-            Toast.makeText(
-                this,
-                "Long-press your home screen to place the widget.",
-                Toast.LENGTH_SHORT
-            ).show()
+    private fun requestPinWidget(size: PreviewWidgetSize, eventId: String) {
+        val repo = (application as DaysDotsApp).repository
+        lifecycleScope.launch {
+            // Save pending fallback BEFORE invoking launcher (in case launcher fires onUpdate early)
+            repo.setPendingPinEvent(eventId)
+
+            val manager = AppWidgetManager.getInstance(this@MainActivity)
+            if (!manager.isRequestPinAppWidgetSupported) {
+                Toast.makeText(this@MainActivity, "Add from home screen widgets", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val providerClass = when (size) {
+                PreviewWidgetSize.SMALL_2X2 -> DaysDotsWidget2x2Provider::class.java
+                PreviewWidgetSize.TALL_2X4 -> DaysDotsWidget2x4Provider::class.java
+                PreviewWidgetSize.WIDE_4X2 -> DaysDotsWidget4x2Provider::class.java
+                PreviewWidgetSize.LARGE_4X4 -> DaysDotsWidget4x4Provider::class.java
+                PreviewWidgetSize.PANO_6X2 -> DaysDotsWidget6x2Provider::class.java
+                PreviewWidgetSize.SHOWCASE_6X4 -> DaysDotsWidget6x4Provider::class.java
+                PreviewWidgetSize.ULTRA_8X2 -> DaysDotsWidget8x2Provider::class.java
+                PreviewWidgetSize.BOARD_8X4 -> DaysDotsWidget8x4Provider::class.java
+                PreviewWidgetSize.CINEMA_10X2 -> DaysDotsWidget10x2Provider::class.java
+                PreviewWidgetSize.STUDIO_10X4 -> DaysDotsWidget10x4Provider::class.java
+                PreviewWidgetSize.CANVAS_10X6 -> DaysDotsWidget10x6Provider::class.java
+                PreviewWidgetSize.MEGA_12X4 -> DaysDotsWidget12x4Provider::class.java
+            }
+
+            val callbackIntent = Intent(this@MainActivity, PinSuccessReceiver::class.java).apply {
+                action = PinSuccessReceiver.ACTION_PIN_COMPLETE
+                putExtra(PinSuccessReceiver.EXTRA_PIN_EVENT_ID, eventId)
+            }
+            val successCallback = PendingIntent.getBroadcast(
+                this@MainActivity,
+                eventId.hashCode() xor System.currentTimeMillis().toInt(),
+                callbackIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+
+            val component = ComponentName(this@MainActivity, providerClass)
+            val requested = manager.requestPinAppWidget(component, null, successCallback)
+            if (!requested) {
+                Toast.makeText(this@MainActivity, "Add from home screen widgets", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }

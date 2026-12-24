@@ -82,6 +82,10 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/days_dots_widget_12x4" />
         </receiver>
 
+        <receiver android:name=".widget.PinSuccessReceiver" android:exported="false">
+            <intent-filter><action android:name="com.daysdots.app.ACTION_PIN_COMPLETE" /></intent-filter>
+        </receiver>
+
         <receiver android:name=".alarm.MidnightAlarmReceiver" android:exported="false">
             <intent-filter><action android:name="com.daysdots.app.ACTION_MIDNIGHT_TICK" /></intent-filter>
         </receiver>

@@ -381,15 +381,13 @@ data class CountdownSnapshot(
 data class AppState(
     val events: List<CountdownEvent> = emptyList(),
     val widgetAssignments: Map<Int, String> = emptyMap(),
+    val widgetSnapshots: Map<Int, CountdownEvent> = emptyMap(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val useSystemColors: Boolean = true,
-    val customAppAccentArgb: Int = 0xFFFF8A3D.toInt(),
     val navBarScale: Float = 1.0f,
-    val widgetBgOpacity: Float = 0.88f,
+    val widgetBgOpacity: Float = 0.86f,
     val widgetCornerRadiusDp: Int = 24,
     val widgetShowBorder: Boolean = true,
     val widgetDotGlow: Boolean = false,
-    val batteryBannerDismissed: Boolean = false,
     val hapticsEnabled: Boolean = true
 )
 
